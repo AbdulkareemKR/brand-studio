@@ -23,7 +23,8 @@ def client(tmp_path, monkeypatch):
 
 
 def lockup_png():
-    im = Image.new("RGBA", (400, 120), (0, 0, 0, 0))
+    # opaque white-paper export
+    im = Image.new("RGBA", (400, 120), (255, 255, 255, 255))
     d = ImageDraw.Draw(im)
     d.rectangle([20, 40, 220, 80], fill=(0x12, 0x1E, 0x3C, 255))
     d.rectangle([300, 20, 380, 100], fill=(0x35, 0xCA, 0x66, 255))
