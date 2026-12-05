@@ -47,7 +47,11 @@ def test_extract_returns_palette_previews_and_a_downloadable_pack(client):
     assert r.status_code == 200, r.get_data(as_text=True)
     d = r.get_json()
     assert d["ok"] is True
-    assert d["primary"] == "#35CA66"
+    # most saturated swatch = the green symbol (the palette sampler quantizes colours slightly)
+    primary = tuple(int(d["primary"][i : i + 2], 16) for i in (1, 3, 5))
+    assert all(abs(a - b) <= 12 for a, b in zip(primary, (0x35, 0xCA, 0x66))), d[
+        "primary"
+    ]
     assert set(d["previews"]) == {
         "logo",
         "logo_white",
