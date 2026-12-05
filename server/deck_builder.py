@@ -15,19 +15,44 @@ slides, no box-shadow (rasterizes as a solid rectangle), print-color-adjust.
 
 Usage: build_deck(job_dir, name, palette) -> {"preview": path, "full": path}
 """
-import os, re, base64, subprocess
+
+import os
+import re
+import base64
+import subprocess
 
 CHROME = os.environ.get("CHROME_BIN", "google-chrome")
 
 PRODUCT_CAPTIONS = {
-    "business_cards": ("Business cards", "Print collateral leads with the darkest brand color and a flat printed logo."),
-    "mug": ("Mug", "The logo sits centered on the visible face, never crowding the handle."),
-    "tshirt": ("Apparel", "The mark embroidered small on the chest. Garments stay in brand neutrals."),
+    "business_cards": (
+        "Business cards",
+        "Print collateral leads with the darkest brand color and a flat printed logo.",
+    ),
+    "mug": (
+        "Mug",
+        "The logo sits centered on the visible face, never crowding the handle.",
+    ),
+    "tshirt": (
+        "Apparel",
+        "The mark embroidered small on the chest. Garments stay in brand neutrals.",
+    ),
     "tote": ("Tote", "Natural cotton carries the logo in its primary color."),
-    "app_icon": ("App icon", "The badge stands alone: solid primary square, symbol centered, no text."),
-    "notebook": ("Stationery", "Foil stamped mark on the darkest brand color. Small, confident, premium."),
-    "signage": ("Signage", "Dimensional letters in daylight. Clear space scales with the letter height."),
-    "billboard": ("Out of home", "Panels read as complete ads: logo, accent CTA shape, generous margins."),
+    "app_icon": (
+        "App icon",
+        "The badge stands alone: solid primary square, symbol centered, no text.",
+    ),
+    "notebook": (
+        "Stationery",
+        "Foil stamped mark on the darkest brand color. Small, confident, premium.",
+    ),
+    "signage": (
+        "Signage",
+        "Dimensional letters in daylight. Clear space scales with the letter height.",
+    ),
+    "billboard": (
+        "Out of home",
+        "Panels read as complete ads: logo, accent CTA shape, generous margins.",
+    ),
 }
 
 
@@ -45,21 +70,28 @@ def _luma(hexc):
 def _tint(hexc, f=0.92):
     """Mix a color toward white -> pale page background."""
     h = hexc.lstrip("#")
-    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
-    m = lambda v: round(v + (255 - v) * f)
+    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
+
+    def m(v):
+        return round(v + (255 - v) * f)
+
     return "#%02X%02X%02X" % (m(r), m(g), m(b))
 
 
 def _rgb(hexc):
     h = hexc.lstrip("#")
-    return ", ".join(str(int(h[i:i + 2], 16)) for i in (0, 2, 4))
+    return ", ".join(str(int(h[i : i + 2], 16)) for i in (0, 2, 4))
 
 
 def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
     out_dir = out_dir or job_dir
     name = (name or "Your brand").strip()[:40]
-    pal = [p for p in (palette or []) if re.match(r"^#[0-9a-fA-F]{6}$", p)][:6] or ["#C4633C", "#2E201A", "#F6EEE3"]
-    safe_name = (name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    pal = [p for p in (palette or []) if re.match(r"^#[0-9a-fA-F]{6}$", p)][:6] or [
+        "#C4633C",
+        "#2E201A",
+        "#F6EEE3",
+    ]
+    safe_name = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     # roles: accent = most saturated-ish first entry, dark = lowest luma, light tint from accent
     dark = min(pal, key=_luma)
     accent = pal[0] if pal[0] != dark or len(pal) == 1 else pal[1 % len(pal)]
@@ -72,34 +104,46 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
     def _pp(hexc):
         h = hexc.lstrip("#")
         return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
     _n = len(pal)
-    _warm = sum(_pp(c)[0] - _pp(c)[2] for c in pal) / _n / 128.0        # -1..1
-    _sat = sum(max(_pp(c)) - min(_pp(c)) for c in pal) / _n / 128.0     # 0..~1.6
-    _dark2 = 1 - sum(_luma(c) for c in pal) / _n / 255.0                # 0..1
-    _clamp = lambda v: max(0.08, min(0.92, v))
+    _warm = sum(_pp(c)[0] - _pp(c)[2] for c in pal) / _n / 128.0  # -1..1
+    _sat = sum(max(_pp(c)) - min(_pp(c)) for c in pal) / _n / 128.0  # 0..~1.6
+    _dark2 = 1 - sum(_luma(c) for c in pal) / _n / 255.0  # 0..1
+
+    def _clamp(v):
+        return max(0.08, min(0.92, v))
+
     sliders = [
-        ("Casual", "Formal",     _clamp(_dark2 * .6 + (1 - min(_sat, 1)) * .4)),
-        ("Warm", "Cool",         _clamp(.5 - _warm * .5)),
-        ("Playful", "Serious",   _clamp(_dark2 * .7 + (1 - min(_sat, 1)) * .3)),
+        ("Casual", "Formal", _clamp(_dark2 * 0.6 + (1 - min(_sat, 1)) * 0.4)),
+        ("Warm", "Cool", _clamp(0.5 - _warm * 0.5)),
+        ("Playful", "Serious", _clamp(_dark2 * 0.7 + (1 - min(_sat, 1)) * 0.3)),
         ("Simple", "Expressive", _clamp(min(_sat, 1))),
         ("Youthful", "Established", _clamp(_dark2)),
-        ("Accessible", "Technical", _clamp(.25 + _dark2 * .5 - _warm * .25)),
+        ("Accessible", "Technical", _clamp(0.25 + _dark2 * 0.5 - _warm * 0.25)),
     ]
     _vpool = []
-    _vpool.append("Community" if _warm > .1 else ("Precision" if _warm < -.1 else "Authenticity"))
-    _vpool.append("Impact" if _sat > .8 else ("Innovation" if _sat > .35 else "Clarity"))
-    _vpool.append("Trust" if _dark2 > .5 else "Optimism")
+    _vpool.append(
+        "Community"
+        if _warm > 0.1
+        else ("Precision" if _warm < -0.1 else "Authenticity")
+    )
+    _vpool.append(
+        "Impact" if _sat > 0.8 else ("Innovation" if _sat > 0.35 else "Clarity")
+    )
+    _vpool.append("Trust" if _dark2 > 0.5 else "Optimism")
     _vpool.append("Craft")
     values_words = _vpool[:4]
 
     A = os.path.join(job_dir, "assets")
+
     def asset(fn):
         p = os.path.join(A, fn)
         return _b64(p) if os.path.exists(p) else None
+
     logo = asset("logo-navy.png") or asset("mark-navy.png")
     logo_w = asset("logo-white.png") or asset("mark-white.png")
     mark = asset("mark-navy.png") or logo
-    mark_w = asset("mark-white.png") or logo_w
+    asset("mark-white.png") or logo_w
     badge = asset("app-badge.png")
     # concept-based jobs store the picked concept as the only asset
     if not logo:
@@ -108,7 +152,7 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
                 continue
             for fn in sorted(os.listdir(d)):
                 if fn.startswith("concept_") and fn.endswith(".png"):
-                    logo = logo_w = mark = mark_w = _b64(os.path.join(d, fn))
+                    logo = logo_w = mark = _b64(os.path.join(d, fn))
                     break
     if not logo:
         raise ValueError("no logo asset in job dir")
@@ -150,19 +194,29 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
           <div style="margin-top:34px;color:{paper};font-size:26px;font-weight:700;letter-spacing:.06em" class="sora">{safe_name}</div>
           <div style="margin-top:14px;color:{paper};opacity:.85;font-size:15px;letter-spacing:.3em;text-transform:uppercase" class="sora">Brand guidelines</div>
           <div style="margin-top:10px;color:{accent};font-size:13px;letter-spacing:.18em">2026 EDITION</div>
-        </div>{wm if w else ''}</div>"""
+        </div>{wm if w else ""}</div>"""
 
     def contents(w=False):
-        items = ["01 Brand", "02 Logo", "03 Color", "04 Typography", "05 Applications", "06 Thank you"]
-        lis = "".join(f'<div style="display:flex;gap:26px;align-items:baseline;padding:17px 0;border-bottom:1px solid {mint}"><span class="sora" style="color:{accent};font-weight:800;font-size:22px">{i.split()[0]}</span><span style="font-size:24px;font-weight:600" class="sora">{i.split(maxsplit=1)[1]}</span></div>' for i in items)
+        items = [
+            "01 Brand",
+            "02 Logo",
+            "03 Color",
+            "04 Typography",
+            "05 Applications",
+            "06 Thank you",
+        ]
+        lis = "".join(
+            f'<div style="display:flex;gap:26px;align-items:baseline;padding:17px 0;border-bottom:1px solid {mint}"><span class="sora" style="color:{accent};font-weight:800;font-size:22px">{i.split()[0]}</span><span style="font-size:24px;font-weight:600" class="sora">{i.split(maxsplit=1)[1]}</span></div>'
+            for i in items
+        )
         return f"""<div class="slide" style="padding:80px 110px">
         <div class="eyebrow">Overview</div>
         <h1 style="font-size:52px;margin:14px 0 40px">Contents</h1>
         <div style="columns:2;column-gap:80px">{lis}</div>
-        <span class="pg">02</span>{wm if w else ''}</div>"""
+        <span class="pg">02</span>{wm if w else ""}</div>"""
 
     def div_slide(num, title, pg, w=False):
-        return f"""<div class="slide divider"><span class="eyebrow">Section</span><h2>{title}</h2><div class="big">{num}</div><span class="pg" style="color:{paper}">{pg}</span>{wm if w else ''}</div>"""
+        return f"""<div class="slide divider"><span class="eyebrow">Section</span><h2>{title}</h2><div class="big">{num}</div><span class="pg" style="color:{paper}">{pg}</span>{wm if w else ""}</div>"""
 
     def logo_suite(pg, w=False):
         cells = ""
@@ -171,31 +225,33 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
             tiles.append((mark, "#FDFCFA", "Mark"))
         tiles.append((badge or mark, mint, "App badge"))
         for src, bg, cap in tiles:
-            if not src: continue
+            if not src:
+                continue
             cells += f'<div style="background:{bg};border:1px solid {mint};border-radius:16px;display:grid;place-items:center;padding:26px"><img src="{src}" style="max-width:78%;max-height:120px;object-fit:contain"></div><div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:{accent};font-weight:700;margin:8px 0 0 4px">{cap}</div>'
         return f"""<div class="slide" style="padding:70px 110px">
         <div class="eyebrow">Logo</div>
         <h1 style="font-size:44px;margin:12px 0 8px">Logo variants</h1>
         <p style="font-size:15px;color:{dark};opacity:.75;max-width:60ch;font-weight:300">Use the supplied files exactly as given. Never redraw, stretch, recolor, or crowd the mark. Clear space equals the height of its tallest letter on every side.</p>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:auto;gap:6px 18px;margin-top:34px">{cells}</div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def colors(pg, w=False):
-        shares = [46, 28, 14, 7, 5][:len(pal)]
-        while len(shares) < len(pal): shares.append(3)
+        shares = [46, 28, 14, 7, 5][: len(pal)]
+        while len(shares) < len(pal):
+            shares.append(3)
         total = sum(shares)
         blocks = ""
         for c, s in zip(pal, shares):
             tcol = "#FFFFFF" if _luma(c) < 150 else dark
             blocks += f"""<div style="flex:{s};background:{c};border-radius:14px;padding:22px 18px;display:flex;flex-direction:column;justify-content:flex-end;min-width:90px">
             <div class="sora" style="color:{tcol};font-weight:700;font-size:17px">{c}</div>
-            <div style="color:{tcol};opacity:.8;font-size:11.5px">RGB {_rgb(c)} · {round(100*s/total)}%</div></div>"""
+            <div style="color:{tcol};opacity:.8;font-size:11.5px">RGB {_rgb(c)} · {round(100 * s / total)}%</div></div>"""
         return f"""<div class="slide" style="padding:70px 110px">
         <div class="eyebrow">Color</div>
         <h1 style="font-size:44px;margin:12px 0 8px">Color palette</h1>
         <p style="font-size:15px;opacity:.75;max-width:58ch;font-weight:300">Each block's width is its share of any layout. The two largest blocks carry backgrounds and type; keep the smallest strictly for accents.</p>
         <div style="display:flex;gap:14px;height:330px;margin-top:36px">{blocks}</div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def typography(pg, w=False):
         return f"""<div class="slide" style="padding:70px 110px">
@@ -210,7 +266,7 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
             <p style="font-size:14px;opacity:.7;font-weight:300">Paragraphs, captions, interface copy. Weights 300 to 700. Never below 13px in print.</p></div>
         </div>
         <div style="margin-top:36px;border-top:1px solid {mint};padding-top:18px;font-size:15px;opacity:.7;font-weight:300">Swap for your licensed brand faces at the same roles and weights. The system holds as long as display stays bold and body stays quiet.</div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def app_page(title, cap, img, pg, w=False):
         return f"""<div class="slide" style="display:grid;grid-template-columns:1fr 1.35fr">
@@ -222,7 +278,7 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
         <div style="padding:44px 60px 44px 0;display:grid;place-items:center">
           <img src="{img}" style="max-width:100%;max-height:100%;object-fit:contain;border-radius:18px">
         </div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def values(pg, w=False):
         rows = ""
@@ -234,12 +290,12 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
         <h1 style="font-size:44px;margin:12px 0 6px">What {safe_name} stands for</h1>
         <p style="font-size:15px;opacity:.75;max-width:56ch;font-weight:300">Read from the identity itself: these four words steer every design and copy decision that follows.</p>
         <div style="margin-top:26px">{rows}</div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
-    def _slider_row(l, r, v):
+    def _slider_row(left, r, v):
         x = 40 + v * 520
         return f"""<div style="display:flex;align-items:center;gap:18px;margin:17px 0">
-          <span style="width:130px;text-align:right;font-size:14px;font-weight:600">{l}</span>
+          <span style="width:130px;text-align:right;font-size:14px;font-weight:600">{left}</span>
           <svg width="600" height="26" viewBox="0 0 600 26" preserveAspectRatio="none" style="flex:none">
             <path d="M0 13 C 50 2, 100 24, 150 13 S 250 2, 300 13 S 400 24, 450 13 S 550 2, 600 13" stroke="{mint}" stroke-width="2.5" fill="none"/>
             <circle cx="{x:.0f}" cy="13" r="8" fill="{accent}"/>
@@ -248,41 +304,52 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
         </div>"""
 
     def personality(pg, w=False):
-        rows = "".join(_slider_row(l, r, v) for l, r, v in sliders[:4])
+        rows = "".join(_slider_row(left, r, v) for left, r, v in sliders[:4])
         return f"""<div class="slide" style="padding:70px 110px">
         <div class="eyebrow">Brand personality</div>
         <h1 style="font-size:44px;margin:12px 0 6px">How {safe_name} feels</h1>
         <p style="font-size:15px;opacity:.75;max-width:56ch;font-weight:300">Each dot marks where the brand sits between two extremes. Hold these positions across every touchpoint.</p>
         <div style="margin-top:30px">{rows}</div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def voice(pg, w=False):
-        rows = "".join(_slider_row(l, r, v) for l, r, v in
-                       [sliders[0], sliders[1], sliders[2], sliders[5]])
+        rows = "".join(
+            _slider_row(left, r, v)
+            for left, r, v in [sliders[0], sliders[1], sliders[2], sliders[5]]
+        )
         return f"""<div class="slide" style="padding:70px 110px">
         <div class="eyebrow">Brand voice</div>
         <h1 style="font-size:44px;margin:12px 0 6px">How {safe_name} speaks</h1>
         <p style="font-size:15px;opacity:.75;max-width:56ch;font-weight:300">Write like a person, not a press release. Short sentences. Say the thing. The dots below set the register for every caption, post, and page.</p>
         <div style="margin-top:30px">{rows}</div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def logo_rules(pg, w=False):
-        donts = ["Do not stretch or squash it", "Do not recolor it outside the palette",
-                 "Do not add shadows or effects", "Do not crowd it, keep the clear space"]
-        cards = "".join(f'<div style="border:1px solid {mint};border-radius:14px;padding:18px;background:#FDFCFA"><div style="font-size:22px;color:{accent};font-weight:800" class="sora">✕</div><p style="font-size:13.5px;opacity:.8;font-weight:300;margin-top:6px">{d}</p></div>' for d in donts)
+        donts = [
+            "Do not stretch or squash it",
+            "Do not recolor it outside the palette",
+            "Do not add shadows or effects",
+            "Do not crowd it, keep the clear space",
+        ]
+        cards = "".join(
+            f'<div style="border:1px solid {mint};border-radius:14px;padding:18px;background:#FDFCFA"><div style="font-size:22px;color:{accent};font-weight:800" class="sora">✕</div><p style="font-size:13.5px;opacity:.8;font-weight:300;margin-top:6px">{d}</p></div>'
+            for d in donts
+        )
         return f"""<div class="slide" style="padding:70px 110px">
         <div class="eyebrow">Logo usage</div>
         <h1 style="font-size:44px;margin:12px 0 6px">Using the mark</h1>
         <p style="font-size:15px;opacity:.75;max-width:60ch;font-weight:300">Clear space on every side equals the height of the tallest letter. Minimum size 24 px on screen, 8 mm in print. When in doubt, give it more room.</p>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:34px">{cards}</div>
         <div style="margin-top:26px;display:grid;place-items:center;border:1.5px dashed {mint};border-radius:14px;padding:24px"><img src="{logo}" style="max-height:90px;max-width:300px;object-fit:contain"></div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def color_roles(pg, w=False):
         light = _tint(accent, 0.9)
-        roles = [(pal[0] if pal else accent, "Lead", "Hero moments, actions, the mark"),
-                 (dark, "Ground", "Backgrounds, long text, weight"),
-                 (light, "Air", "Page fields, cards, breathing room")]
+        roles = [
+            (pal[0] if pal else accent, "Lead", "Hero moments, actions, the mark"),
+            (dark, "Ground", "Backgrounds, long text, weight"),
+            (light, "Air", "Page fields, cards, breathing room"),
+        ]
         cards = ""
         for c, role, use in roles:
             tcol = "#FFFFFF" if _luma(c) < 150 else dark
@@ -295,7 +362,7 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
         <h1 style="font-size:44px;margin:12px 0 6px">Every color has a job</h1>
         <p style="font-size:15px;opacity:.75;max-width:58ch;font-weight:300">Never let an accent become a background, and never set long text in the lead color. Contrast first, decoration second.</p>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px">{cards}</div>
-        <span class="pg">{pg}</span>{wm if w else ''}</div>"""
+        <span class="pg">{pg}</span>{wm if w else ""}</div>"""
 
     def unlock():
         return f"""<div class="slide divider" style="display:grid;place-items:center">
@@ -321,43 +388,80 @@ def build_deck(job_dir, name, palette, out_dir=None, preview_only=False):
         return out
 
     # full: complete structure with section dividers
-    full_entries = [lambda pg: cover(), lambda pg: contents(),
-                    lambda pg: div_slide("01", "Brand", pg), values, personality, voice,
-                    lambda pg: div_slide("02", "Logo", pg), logo_suite, logo_rules,
-                    lambda pg: div_slide("03", "Color", pg), colors, color_roles,
-                    lambda pg: div_slide("04", "Typography", pg), typography,
-                    lambda pg: div_slide("05", "Applications", pg)]
+    full_entries = [
+        lambda pg: cover(),
+        lambda pg: contents(),
+        lambda pg: div_slide("01", "Brand", pg),
+        values,
+        personality,
+        voice,
+        lambda pg: div_slide("02", "Logo", pg),
+        logo_suite,
+        logo_rules,
+        lambda pg: div_slide("03", "Color", pg),
+        colors,
+        color_roles,
+        lambda pg: div_slide("04", "Typography", pg),
+        typography,
+        lambda pg: div_slide("05", "Applications", pg),
+    ]
     for _, ti, cap, img in mocks:
-        full_entries.append(lambda pg, ti=ti, cap=cap, img=img: app_page(ti, cap, img, pg))
+        full_entries.append(
+            lambda pg, ti=ti, cap=cap, img=img: app_page(ti, cap, img, pg)
+        )
     full_entries.append(lambda pg: thanks())
     full_slides = assemble(full_entries)
 
     # preview: every zero-cost knowledge page (brand story, personality, voice,
     # logo usage, colors and roles, typography) watermarked + the one sample
     # application + the unlock pitch
-    prev_entries = [lambda pg: cover(True), lambda pg: contents(True),
-                    lambda pg: values(pg, True), lambda pg: personality(pg, True),
-                    lambda pg: voice(pg, True), lambda pg: logo_suite(pg, True),
-                    lambda pg: logo_rules(pg, True), lambda pg: colors(pg, True),
-                    lambda pg: color_roles(pg, True), lambda pg: typography(pg, True)]
+    prev_entries = [
+        lambda pg: cover(True),
+        lambda pg: contents(True),
+        lambda pg: values(pg, True),
+        lambda pg: personality(pg, True),
+        lambda pg: voice(pg, True),
+        lambda pg: logo_suite(pg, True),
+        lambda pg: logo_rules(pg, True),
+        lambda pg: colors(pg, True),
+        lambda pg: color_roles(pg, True),
+        lambda pg: typography(pg, True),
+    ]
     if mocks:
         _, ti, cap, img = mocks[0]
-        prev_entries.append(lambda pg, ti=ti, cap=cap, img=img: app_page(ti, cap, img, pg, True))
+        prev_entries.append(
+            lambda pg, ti=ti, cap=cap, img=img: app_page(ti, cap, img, pg, True)
+        )
     prev_entries.append(lambda pg: unlock())
     prev_slides = assemble(prev_entries)
 
     out = {}
-    kinds = (("preview", prev_slides),) if preview_only else (("full", full_slides), ("preview", prev_slides))
+    kinds = (
+        (("preview", prev_slides),)
+        if preview_only
+        else (("full", full_slides), ("preview", prev_slides))
+    )
     for kind, slides in kinds:
         html = f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head><body>{''.join(slides)}</body></html>"
         hpath = os.path.join(out_dir, kind + ".html")
         with open(hpath, "w") as f:
             f.write(html)
         pdf = os.path.join(out_dir, kind + ".pdf")
-        subprocess.run([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu",
-                        "--no-pdf-header-footer", "--virtual-time-budget=20000",
-                        "--print-to-pdf=" + pdf, hpath],
-                       check=True, timeout=120, capture_output=True)
+        subprocess.run(
+            [
+                CHROME,
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                "--virtual-time-budget=20000",
+                "--print-to-pdf=" + pdf,
+                hpath,
+            ],
+            check=True,
+            timeout=120,
+            capture_output=True,
+        )
         os.remove(hpath)
         out[kind] = pdf
     return out
